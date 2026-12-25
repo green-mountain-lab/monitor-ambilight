@@ -1,75 +1,54 @@
+#include <FastLED.h>
 
-#include "FastLED.h"
-
-#define NUM_LEDS 240 // Number of LEDs
-#define DATA_PIN 6   // LED Data Pin
-
-#define serialRate 115200
-
-uint8_t prefix[] = {'A', 'd', 'a'}, hi, lo, chk, i;
+#define NUM_LEDS   100     // Must match the LED count in Prismatik
+#define DATA_PIN   4       // GPIO connected to the LED strip data line (DIN)
+#define SERIAL_BAUD 460800 // Must match the baud rate in Prismatik
 
 CRGB leds[NUM_LEDS];
+const uint8_t prefix[] = {'A', 'd', 'a'};
+
+uint8_t readByte() {
+  while (!Serial.available()) yield();
+  return Serial.read();
+}
 
 void setup() {
   FastLED.addLeds<NEOPIXEL, DATA_PIN>(leds, NUM_LEDS);
+  FastLED.setDither(0);
+  FastLED.setMaxPowerInVoltsAndMilliamps(5, 3000);
 
-  LEDS.showColor(CRGB(255, 0, 0));
-  delay(500);
-  LEDS.showColor(CRGB(0, 255, 0));
-  delay(500);
-  LEDS.showColor(CRGB(0, 0, 255));
-  delay(500);
-  LEDS.showColor(CRGB(0, 0, 0));
+  const CRGB test[] = {CRGB::Red, CRGB::Green, CRGB::Blue, CRGB::Black};
+  for (const CRGB &c : test) {
+    FastLED.showColor(c);
+    delay(500);
+  }
 
-  Serial.begin(serialRate);
+#if defined(ESP32)
+  Serial.setRxBufferSize(1024);
+#endif
+  Serial.begin(SERIAL_BAUD);
+  Serial.setTimeout(100);
   Serial.print("Ada\n");
 }
 
 void loop() {
-  for (i = 0; i < sizeof(prefix); ++i) {
-    waitLoop:
-    while (!Serial.available()) {}
-
-    if (prefix[i] == Serial.read()) {
-      continue;
-    }
-
-    i = 0;
-    goto waitLoop;
+  for (uint8_t i = 0; i < sizeof(prefix); ) {
+    uint8_t c = readByte();
+    if (c == prefix[i]) i++;
+    else i = (c == prefix[0]) ? 1 : 0;
   }
 
-  while (!Serial.available()) {}
-  hi = Serial.read();
+  uint8_t hi = readByte();
+  uint8_t lo = readByte();
+  uint8_t chk = readByte();
+  if (chk != (hi ^ lo ^ 0x55)) return;
 
-  while (!Serial.available()) {}
-  lo = Serial.read();
+  uint32_t count = ((uint32_t)hi << 8 | lo) + 1;
+  uint16_t n = min(count, (uint32_t)NUM_LEDS);
 
-  while (!Serial.available()) {}
-  chk = Serial.read();
+  if (Serial.readBytes((char *)leds, n * 3) != n * 3) return;
 
-  if (chk != (hi ^ lo ^ 0x55)) {
-    i = 0;
-    goto waitLoop;
-  }
-
-  memset(leds, 0, NUM_LEDS * sizeof(CRGB));
-
-  for (uint16_t i = 0; i < NUM_LEDS; i++) {
-    byte r, g, b;
-
-    while (!Serial.available()) {}
-    r = Serial.read();
-
-    while (!Serial.available()) {}
-    g = Serial.read();
-
-    while (!Serial.available()) {}
-    b = Serial.read();
-
-    leds[i].r = r;
-    leds[i].g = g;
-    leds[i].b = b;
-  }
+  if (n < NUM_LEDS) fill_solid(leds + n, NUM_LEDS - n, CRGB::Black);
 
   FastLED.show();
 }
