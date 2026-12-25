@@ -2,7 +2,7 @@
 
 #define NUM_LEDS   100     // Must match the LED count in Prismatik
 #define DATA_PIN   4       // GPIO connected to the LED strip data line (DIN)
-#define SERIAL_BAUD 460800 // Must match the baud rate in Prismatik
+#define SERIAL_BAUD 115200 // Must match the baud rate in Prismatik
 
 CRGB leds[NUM_LEDS];
 const uint8_t prefix[] = {'A', 'd', 'a'};
